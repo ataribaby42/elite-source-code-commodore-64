@@ -6672,7 +6672,18 @@ ENDIF
 ;
 ; ******************************************************************************
 
+; Compile-time scale for the current blueprint. All ordinary ships use 1.
+; Round magnitudes before encoding signs, so opposite vertices stay symmetric.
+; Visibility 31 means always visible; preserve it, including the canister
+; edges shared by the full-size Thargon.
+
 MACRO VERTEX x, y, z, face1, face2, face3, face4, visibility
+
+ SCALED_VERTEX 1, x, y, z, face1, face2, face3, face4, visibility
+
+ENDMACRO
+
+MACRO SCALED_VERTEX ship_scale, x, y, z, face1, face2, face3, face4, visibility
 
  IF x < 0
   s_x = 1 << 7
@@ -6692,12 +6703,19 @@ MACRO VERTEX x, y, z, face1, face2, face3, face4, visibility
   s_z = 0
  ENDIF
 
- s = s_x + s_y + s_z + visibility
+ IF visibility = 31
+  v = 31
+ ELSE
+  v = INT(visibility * ship_scale + 0.5)
+ ENDIF
+ ASSERT v >= 0 AND v <= 31
+ s = s_x + s_y + s_z + v
  f1 = face1 + (face2 << 4)
  f2 = face3 + (face4 << 4)
- ax = ABS(x)
- ay = ABS(y)
- az = ABS(z)
+ ax = INT(ABS(x) * ship_scale + 0.5)
+ ay = INT(ABS(y) * ship_scale + 0.5)
+ az = INT(ABS(z) * ship_scale + 0.5)
+ ASSERT ax <= 255 AND ay <= 255 AND az <= 255
 
  EQUB ax, ay, az, s, f1, f2
 
@@ -6742,8 +6760,20 @@ ENDMACRO
 
 MACRO EDGE vertex1, vertex2, face1, face2, visibility
 
+ SCALED_EDGE 1, vertex1, vertex2, face1, face2, visibility
+
+ENDMACRO
+
+MACRO SCALED_EDGE ship_scale, vertex1, vertex2, face1, face2, visibility
+
  f = face1 + (face2 << 4)
- EQUB visibility, f, vertex1 << 2, vertex2 << 2
+ IF visibility = 31
+  v = 31
+ ELSE
+  v = INT(visibility * ship_scale + 0.5)
+ ENDIF
+ ASSERT v >= 0 AND v <= 31
+ EQUB v, f, vertex1 << 2, vertex2 << 2
 
 ENDMACRO
 
@@ -6779,6 +6809,12 @@ ENDMACRO
 
 MACRO FACE normal_x, normal_y, normal_z, visibility
 
+ SCALED_FACE 1, normal_x, normal_y, normal_z, visibility
+
+ENDMACRO
+
+MACRO SCALED_FACE ship_scale, normal_x, normal_y, normal_z, visibility
+
  IF normal_x < 0
   s_x = 1 << 7
  ELSE
@@ -6797,10 +6833,17 @@ MACRO FACE normal_x, normal_y, normal_z, visibility
   s_z = 0
  ENDIF
 
- s = s_x + s_y + s_z + visibility
- ax = ABS(normal_x)
- ay = ABS(normal_y)
- az = ABS(normal_z)
+ IF visibility = 31
+  v = 31
+ ELSE
+  v = INT(visibility * ship_scale + 0.5)
+ ENDIF
+ ASSERT v >= 0 AND v <= 31
+ s = s_x + s_y + s_z + v
+ ax = INT(ABS(normal_x) * ship_scale + 0.5)
+ ay = INT(ABS(normal_y) * ship_scale + 0.5)
+ az = INT(ABS(normal_z) * ship_scale + 0.5)
+ ASSERT ax <= 255 AND ay <= 255 AND az <= 255
 
  EQUB s, ax, ay, az
 
@@ -6819,8 +6862,15 @@ ENDMACRO
 
 .SHIP_MISSILE
 
+IF _UNBOUND            ; ELITE: Unbound build option (begin)
+ MISSILE_SCALE = 3 / 10
+ELSE                   ; ELITE: Unbound build option (else)
+ MISSILE_SCALE = 1
+ENDIF                  ; ELITE: Unbound build option (end)
+
  EQUB 0                 ; Max. canisters on demise = 0
- EQUW 40 * 40           ; Targetable area          = 40 * 40
+ ; Scale the target radius with the model; missile proximity is in TACTICS.
+ EQUW INT(40 * MISSILE_SCALE + 0.5)^2
 
  EQUB LO(SHIP_MISSILE_EDGES - SHIP_MISSILE)        ; Edges data offset (low)
  EQUB LO(SHIP_MISSILE_FACES - SHIP_MISSILE)        ; Faces data offset (low)
@@ -6832,7 +6882,14 @@ ENDMACRO
  EQUB 24                ; Number of edges          = 24
  EQUW 0                 ; Bounty                   = 0
  EQUB 36                ; Number of faces          = 36 / 4 = 9
+IF _UNBOUND            ; ELITE: Unbound build option (begin)
+ ; LL9 originally keeps these models until z_hi reaches 16, despite their
+ ; smaller blueprint values. Scale that effective boundary, rounded to the
+ ; nearest z_hi unit. Byte 13 stores the last model z_hi, not the first dot.
+ EQUB INT(16 * MISSILE_SCALE + 0.5) - 1
+ELSE                   ; ELITE: Unbound build option (else)
  EQUB 14                ; Visibility distance      = 14
+ENDIF                  ; ELITE: Unbound build option (end)
  EQUB 2                 ; Max. energy              = 2
  EQUB 44                ; Max. speed               = 44
 
@@ -6846,64 +6903,64 @@ ENDMACRO
 .SHIP_MISSILE_VERTICES
 
       ;    x,    y,    z, face1, face2, face3, face4, visibility
- VERTEX    0,    0,   68,     0,      1,    2,     3,         31    ; Vertex 0
- VERTEX    8,   -8,   36,     1,      2,    4,     5,         31    ; Vertex 1
- VERTEX    8,    8,   36,     2,      3,    4,     7,         31    ; Vertex 2
- VERTEX   -8,    8,   36,     0,      3,    6,     7,         31    ; Vertex 3
- VERTEX   -8,   -8,   36,     0,      1,    5,     6,         31    ; Vertex 4
- VERTEX    8,    8,  -44,     4,      7,    8,     8,         31    ; Vertex 5
- VERTEX    8,   -8,  -44,     4,      5,    8,     8,         31    ; Vertex 6
- VERTEX   -8,   -8,  -44,     5,      6,    8,     8,         31    ; Vertex 7
- VERTEX   -8,    8,  -44,     6,      7,    8,     8,         31    ; Vertex 8
- VERTEX   12,   12,  -44,     4,      7,    8,     8,          8    ; Vertex 9
- VERTEX   12,  -12,  -44,     4,      5,    8,     8,          8    ; Vertex 10
- VERTEX  -12,  -12,  -44,     5,      6,    8,     8,          8    ; Vertex 11
- VERTEX  -12,   12,  -44,     6,      7,    8,     8,          8    ; Vertex 12
- VERTEX   -8,    8,  -12,     6,      7,    7,     7,          8    ; Vertex 13
- VERTEX   -8,   -8,  -12,     5,      6,    6,     6,          8    ; Vertex 14
- VERTEX    8,    8,  -12,     4,      7,    7,     7,          8    ; Vertex 15
- VERTEX    8,   -8,  -12,     4,      5,    5,     5,          8    ; Vertex 16
+ SCALED_VERTEX MISSILE_SCALE,    0,    0,   68,     0,      1,    2,     3,         31    ; Vertex 0
+ SCALED_VERTEX MISSILE_SCALE,    8,   -8,   36,     1,      2,    4,     5,         31    ; Vertex 1
+ SCALED_VERTEX MISSILE_SCALE,    8,    8,   36,     2,      3,    4,     7,         31    ; Vertex 2
+ SCALED_VERTEX MISSILE_SCALE,   -8,    8,   36,     0,      3,    6,     7,         31    ; Vertex 3
+ SCALED_VERTEX MISSILE_SCALE,   -8,   -8,   36,     0,      1,    5,     6,         31    ; Vertex 4
+ SCALED_VERTEX MISSILE_SCALE,    8,    8,  -44,     4,      7,    8,     8,         31    ; Vertex 5
+ SCALED_VERTEX MISSILE_SCALE,    8,   -8,  -44,     4,      5,    8,     8,         31    ; Vertex 6
+ SCALED_VERTEX MISSILE_SCALE,   -8,   -8,  -44,     5,      6,    8,     8,         31    ; Vertex 7
+ SCALED_VERTEX MISSILE_SCALE,   -8,    8,  -44,     6,      7,    8,     8,         31    ; Vertex 8
+ SCALED_VERTEX MISSILE_SCALE,   12,   12,  -44,     4,      7,    8,     8,          8    ; Vertex 9
+ SCALED_VERTEX MISSILE_SCALE,   12,  -12,  -44,     4,      5,    8,     8,          8    ; Vertex 10
+ SCALED_VERTEX MISSILE_SCALE,  -12,  -12,  -44,     5,      6,    8,     8,          8    ; Vertex 11
+ SCALED_VERTEX MISSILE_SCALE,  -12,   12,  -44,     6,      7,    8,     8,          8    ; Vertex 12
+ SCALED_VERTEX MISSILE_SCALE,   -8,    8,  -12,     6,      7,    7,     7,          8    ; Vertex 13
+ SCALED_VERTEX MISSILE_SCALE,   -8,   -8,  -12,     5,      6,    6,     6,          8    ; Vertex 14
+ SCALED_VERTEX MISSILE_SCALE,    8,    8,  -12,     4,      7,    7,     7,          8    ; Vertex 15
+ SCALED_VERTEX MISSILE_SCALE,    8,   -8,  -12,     4,      5,    5,     5,          8    ; Vertex 16
 
 .SHIP_MISSILE_EDGES
 
     ; vertex1, vertex2, face1, face2, visibility
- EDGE       0,       1,     1,     2,         31    ; Edge 0
- EDGE       0,       2,     2,     3,         31    ; Edge 1
- EDGE       0,       3,     0,     3,         31    ; Edge 2
- EDGE       0,       4,     0,     1,         31    ; Edge 3
- EDGE       1,       2,     4,     2,         31    ; Edge 4
- EDGE       1,       4,     1,     5,         31    ; Edge 5
- EDGE       3,       4,     0,     6,         31    ; Edge 6
- EDGE       2,       3,     3,     7,         31    ; Edge 7
- EDGE       2,       5,     4,     7,         31    ; Edge 8
- EDGE       1,       6,     4,     5,         31    ; Edge 9
- EDGE       4,       7,     5,     6,         31    ; Edge 10
- EDGE       3,       8,     6,     7,         31    ; Edge 11
- EDGE       7,       8,     6,     8,         31    ; Edge 12
- EDGE       5,       8,     7,     8,         31    ; Edge 13
- EDGE       5,       6,     4,     8,         31    ; Edge 14
- EDGE       6,       7,     5,     8,         31    ; Edge 15
- EDGE       6,      10,     5,     8,          8    ; Edge 16
- EDGE       5,       9,     7,     8,          8    ; Edge 17
- EDGE       8,      12,     7,     8,          8    ; Edge 18
- EDGE       7,      11,     5,     8,          8    ; Edge 19
- EDGE       9,      15,     4,     7,          8    ; Edge 20
- EDGE      10,      16,     4,     5,          8    ; Edge 21
- EDGE      12,      13,     6,     7,          8    ; Edge 22
- EDGE      11,      14,     5,     6,          8    ; Edge 23
+ SCALED_EDGE MISSILE_SCALE,       0,       1,     1,     2,         31    ; Edge 0
+ SCALED_EDGE MISSILE_SCALE,       0,       2,     2,     3,         31    ; Edge 1
+ SCALED_EDGE MISSILE_SCALE,       0,       3,     0,     3,         31    ; Edge 2
+ SCALED_EDGE MISSILE_SCALE,       0,       4,     0,     1,         31    ; Edge 3
+ SCALED_EDGE MISSILE_SCALE,       1,       2,     4,     2,         31    ; Edge 4
+ SCALED_EDGE MISSILE_SCALE,       1,       4,     1,     5,         31    ; Edge 5
+ SCALED_EDGE MISSILE_SCALE,       3,       4,     0,     6,         31    ; Edge 6
+ SCALED_EDGE MISSILE_SCALE,       2,       3,     3,     7,         31    ; Edge 7
+ SCALED_EDGE MISSILE_SCALE,       2,       5,     4,     7,         31    ; Edge 8
+ SCALED_EDGE MISSILE_SCALE,       1,       6,     4,     5,         31    ; Edge 9
+ SCALED_EDGE MISSILE_SCALE,       4,       7,     5,     6,         31    ; Edge 10
+ SCALED_EDGE MISSILE_SCALE,       3,       8,     6,     7,         31    ; Edge 11
+ SCALED_EDGE MISSILE_SCALE,       7,       8,     6,     8,         31    ; Edge 12
+ SCALED_EDGE MISSILE_SCALE,       5,       8,     7,     8,         31    ; Edge 13
+ SCALED_EDGE MISSILE_SCALE,       5,       6,     4,     8,         31    ; Edge 14
+ SCALED_EDGE MISSILE_SCALE,       6,       7,     5,     8,         31    ; Edge 15
+ SCALED_EDGE MISSILE_SCALE,       6,      10,     5,     8,          8    ; Edge 16
+ SCALED_EDGE MISSILE_SCALE,       5,       9,     7,     8,          8    ; Edge 17
+ SCALED_EDGE MISSILE_SCALE,       8,      12,     7,     8,          8    ; Edge 18
+ SCALED_EDGE MISSILE_SCALE,       7,      11,     5,     8,          8    ; Edge 19
+ SCALED_EDGE MISSILE_SCALE,       9,      15,     4,     7,          8    ; Edge 20
+ SCALED_EDGE MISSILE_SCALE,      10,      16,     4,     5,          8    ; Edge 21
+ SCALED_EDGE MISSILE_SCALE,      12,      13,     6,     7,          8    ; Edge 22
+ SCALED_EDGE MISSILE_SCALE,      11,      14,     5,     6,          8    ; Edge 23
 
 .SHIP_MISSILE_FACES
 
     ; normal_x, normal_y, normal_z, visibility
- FACE      -64,        0,       16,         31      ; Face 0
- FACE        0,      -64,       16,         31      ; Face 1
- FACE       64,        0,       16,         31      ; Face 2
- FACE        0,       64,       16,         31      ; Face 3
- FACE       32,        0,        0,         31      ; Face 4
- FACE        0,      -32,        0,         31      ; Face 5
- FACE      -32,        0,        0,         31      ; Face 6
- FACE        0,       32,        0,         31      ; Face 7
- FACE        0,        0,     -176,         31      ; Face 8
+ SCALED_FACE MISSILE_SCALE,      -64,        0,       16,         31      ; Face 0
+ SCALED_FACE MISSILE_SCALE,        0,      -64,       16,         31      ; Face 1
+ SCALED_FACE MISSILE_SCALE,       64,        0,       16,         31      ; Face 2
+ SCALED_FACE MISSILE_SCALE,        0,       64,       16,         31      ; Face 3
+ SCALED_FACE MISSILE_SCALE,       32,        0,        0,         31      ; Face 4
+ SCALED_FACE MISSILE_SCALE,        0,      -32,        0,         31      ; Face 5
+ SCALED_FACE MISSILE_SCALE,      -32,        0,        0,         31      ; Face 6
+ SCALED_FACE MISSILE_SCALE,        0,       32,        0,         31      ; Face 7
+ SCALED_FACE MISSILE_SCALE,        0,        0,     -176,         31      ; Face 8
 
 ; ******************************************************************************
 ;
@@ -7148,8 +7205,15 @@ ENDMACRO
 
 .SHIP_CANISTER
 
+IF _UNBOUND            ; ELITE: Unbound build option (begin)
+ CANISTER_SCALE = 1 / 2
+ELSE                   ; ELITE: Unbound build option (else)
+ CANISTER_SCALE = 1
+ENDIF                  ; ELITE: Unbound build option (end)
+
  EQUB 0                 ; Max. canisters on demise = 0
- EQUW 20 * 20           ; Targetable area          = 20 * 20
+ ; Scale the target radius with the model.
+ EQUW INT(20 * CANISTER_SCALE + 0.5)^2
 
  EQUB LO(SHIP_CANISTER_EDGES - SHIP_CANISTER)      ; Edges data offset (low)
  EQUB LO(SHIP_CANISTER_FACES - SHIP_CANISTER)      ; Faces data offset (low)
@@ -7161,7 +7225,14 @@ ENDMACRO
  EQUB 15                ; Number of edges          = 15
  EQUW 0                 ; Bounty                   = 0
  EQUB 28                ; Number of faces          = 28 / 4 = 7
+IF _UNBOUND            ; ELITE: Unbound build option (begin)
+ ; LL9 originally keeps these models until z_hi reaches 16, despite their
+ ; smaller blueprint values. Scale that effective boundary, rounded to the
+ ; nearest z_hi unit. Byte 13 stores the last model z_hi, not the first dot.
+ EQUB INT(16 * CANISTER_SCALE + 0.5) - 1
+ELSE                   ; ELITE: Unbound build option (else)
  EQUB 12                ; Visibility distance      = 12
+ENDIF                  ; ELITE: Unbound build option (end)
  EQUB 17                ; Max. energy              = 17
  EQUB 15                ; Max. speed               = 15
 
@@ -7175,16 +7246,16 @@ ENDMACRO
 .SHIP_CANISTER_VERTICES
 
       ;    x,    y,    z, face1, face2, face3, face4, visibility
- VERTEX   24,   16,    0,     0,      1,    5,     5,         31    ; Vertex 0
- VERTEX   24,    5,   15,     0,      1,    2,     2,         31    ; Vertex 1
- VERTEX   24,  -13,    9,     0,      2,    3,     3,         31    ; Vertex 2
- VERTEX   24,  -13,   -9,     0,      3,    4,     4,         31    ; Vertex 3
- VERTEX   24,    5,  -15,     0,      4,    5,     5,         31    ; Vertex 4
- VERTEX  -24,   16,    0,     1,      5,    6,     6,         31    ; Vertex 5
- VERTEX  -24,    5,   15,     1,      2,    6,     6,         31    ; Vertex 6
- VERTEX  -24,  -13,    9,     2,      3,    6,     6,         31    ; Vertex 7
- VERTEX  -24,  -13,   -9,     3,      4,    6,     6,         31    ; Vertex 8
- VERTEX  -24,    5,  -15,     4,      5,    6,     6,         31    ; Vertex 9
+ SCALED_VERTEX CANISTER_SCALE,   24,   16,    0,     0,      1,    5,     5,         31    ; Vertex 0
+ SCALED_VERTEX CANISTER_SCALE,   24,    5,   15,     0,      1,    2,     2,         31    ; Vertex 1
+ SCALED_VERTEX CANISTER_SCALE,   24,  -13,    9,     0,      2,    3,     3,         31    ; Vertex 2
+ SCALED_VERTEX CANISTER_SCALE,   24,  -13,   -9,     0,      3,    4,     4,         31    ; Vertex 3
+ SCALED_VERTEX CANISTER_SCALE,   24,    5,  -15,     0,      4,    5,     5,         31    ; Vertex 4
+ SCALED_VERTEX CANISTER_SCALE,  -24,   16,    0,     1,      5,    6,     6,         31    ; Vertex 5
+ SCALED_VERTEX CANISTER_SCALE,  -24,    5,   15,     1,      2,    6,     6,         31    ; Vertex 6
+ SCALED_VERTEX CANISTER_SCALE,  -24,  -13,    9,     2,      3,    6,     6,         31    ; Vertex 7
+ SCALED_VERTEX CANISTER_SCALE,  -24,  -13,   -9,     3,      4,    6,     6,         31    ; Vertex 8
+ SCALED_VERTEX CANISTER_SCALE,  -24,    5,  -15,     4,      5,    6,     6,         31    ; Vertex 9
 
 .SHIP_CANISTER_EDGES
 
@@ -7208,13 +7279,13 @@ ENDMACRO
 .SHIP_CANISTER_FACES
 
     ; normal_x, normal_y, normal_z, visibility
- FACE       96,        0,        0,         31      ; Face 0
- FACE        0,       41,       30,         31      ; Face 1
- FACE        0,      -18,       48,         31      ; Face 2
- FACE        0,      -51,        0,         31      ; Face 3
- FACE        0,      -18,      -48,         31      ; Face 4
- FACE        0,       41,      -30,         31      ; Face 5
- FACE      -96,        0,        0,         31      ; Face 6
+ SCALED_FACE CANISTER_SCALE,       96,        0,        0,         31      ; Face 0
+ SCALED_FACE CANISTER_SCALE,        0,       41,       30,         31      ; Face 1
+ SCALED_FACE CANISTER_SCALE,        0,      -18,       48,         31      ; Face 2
+ SCALED_FACE CANISTER_SCALE,        0,      -51,        0,         31      ; Face 3
+ SCALED_FACE CANISTER_SCALE,        0,      -18,      -48,         31      ; Face 4
+ SCALED_FACE CANISTER_SCALE,        0,       41,      -30,         31      ; Face 5
+ SCALED_FACE CANISTER_SCALE,      -96,        0,        0,         31      ; Face 6
 
 ; ******************************************************************************
 ;
