@@ -4207,6 +4207,8 @@ ENDIF
 ;
 ; ******************************************************************************
 
+.MAProximity
+
  LDA INWK+31            ; Fetch the status of this ship from bits 5 (is ship
  AND #%10100000         ; exploding?) and bit 7 (has ship been killed?) from
                         ; ship byte #31 into A
@@ -4233,6 +4235,13 @@ ENDIF
  CPX #SST               ; If this ship is the space station, jump to ISDK to
  BEQ ISDK               ; check whether we are docking with it
 
+IF _UNBOUND            ; ELITE: Unbound build option (begin)
+ CPX #OIL               ; Half-size cargo must be within 32 units on every
+ BNE cargoRangeReady    ; axis; all other objects retain the 64-unit test
+ ASL A                  ; Shift bit 5 into the existing distance mask
+.cargoRangeReady
+ENDIF                  ; ELITE: Unbound build option (end)
+
  AND #%11000000         ; If bit 6 of (x_lo OR y_lo OR z_lo) is set, then the
  BNE MA65               ; ship is still a reasonable distance away (further than
                         ; 63 in at least one axis), so jump to MA65 to skip the
@@ -4243,6 +4252,8 @@ ENDIF
  BEQ MA65               ; the following, as we can't scoop or dock with a
                         ; missile, and it has its own dedicated collision
                         ; checks in the TACTICS routine
+
+.scoopDistancePassed
 
  LDA BST                ; If we have fuel scoops fitted then BST will be $FF,
                         ; otherwise it will be 0
@@ -25901,7 +25912,7 @@ IF _UNBOUND            ; ELITE: Unbound build option (begin)
  EQUB 0
 
 .TitleScreenVersion
- EQUS "v1.10"
+ EQUS "v1.11"
  EQUB 0
 
 ; ------------------------------------------------------------------------------
@@ -42703,8 +42714,16 @@ ENDIF
  STA XX4                ; Store A in XX4, which is now the distance of the ship
                         ; we can use for visibility testing
 
+IF _UNBOUND            ; ELITE: Unbound build option (begin)
+ LDA TYPE               ; Only the smaller missile (1) and canister (5) need
+ AND #%11111011         ; the blueprint model/dot test below z_hi = 16.
+ CMP #MSL               ; Clearing bit 2 maps exactly these two types to 1
+ BNE LL17               ; Other ships keep the original close-range path
+ ASSERT MSL = 1 AND OIL = 5
+ELSE                   ; ELITE: Unbound build option (else)
  BPL LL17               ; Jump down to LL17 (this BPL is effectively a JMP as we
                         ; know bit 7 of A is definitely clear)
+ENDIF                  ; ELITE: Unbound build option (end)
 
 .LL13
 

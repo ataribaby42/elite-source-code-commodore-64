@@ -1,6 +1,6 @@
 # Elite C64 / Elite: Unbound – projektové poznámky
 
-Stav poznámek: 8. září 2026.
+Stav poznámek: 4. prosince 2026.
 
 Tyto poznámky popisují obě dlouhodobě udržované větve. Údaje o adresách,
 velikostech a commitech jsou kontrolní body, ne náhrada za aktuální git log
@@ -236,7 +236,7 @@ Verze zobrazená na titulní obrazovce je v:
 pod návěštím:
 
     .TitleScreenVersion
-     EQUS "v0.30"
+     EQUS "v1.11"
      EQUB 0
 
 Při změně délky textu zkontrolovat centrování. Číslo řádku se mezi větvemi
@@ -2423,3 +2423,106 @@ vůči původnímu stavu příslušné větve před touto změnou.
 Soubory: v obou větvích `elite-source.asm`, `test-scrambled-docking.py` a
 `PROJECT_NOTES.md`; ve flicker-free navíc anglický a český
 `docs/technical-info.html`. Commit ani push nebyl proveden.
+
+## Menší raketa a kontejner pouze pro Unbound (2026-12-04)
+
+Implementováno samostatně v `main` a `flicker-free`. Raketa má 30 %
+původních lineárních rozměrů a kontejner 50 %. Assembler přepočítává
+souřadnice vrcholů i normály stěn; absolutní hodnoty zaokrouhluje na
+nejbližší celé číslo a zachovává znaménko. Přepočítaná zaměřitelná plocha
+je 12 * 12 pro raketu a 10 * 10 pro kontejner. Původní proximity fuse
+rakety vůči hráči i AI zůstává beze změny: vzdálenost pod 256 jednotek
+na každé ose. TACTICS ani poškození raket se neupravují.
+
+Kontejner se nabírá až při vzdálenosti pod 32 jednotek na všech třech
+osách místo původních 64; stejný bližší práh platí i pro kolizi s ním.
+Podmínka vybavených fuel scoops a nákladu pod lodí zůstává. Ostatní
+objekty, stanice, jejich dosahy a odhazování nákladu se nemění.
+
+Podle upřesnění zadání není přidaná nová tečka ani jiná velikost bodu.
+SHPPT/Shpt, původní 4x2 bod i jeho maximální dosah jsou nezměněné.
+Mění se pouze přechod model/bod a vzdálenost detailů zmenšené rakety:
+
+| Objekt | Původní první z_hi bodu | Nový první z_hi bodu | Model při vzdálenosti z |
+|---|---:|---:|---|
+| Raketa | 16 | 5 | pod 1280 jednotek |
+| Kontejner | 16 | 8 | pod 2048 jednotek |
+
+Původní blueprinty mají byte #13 = 14 a 12, ale skutečný LL9 tuto
+hodnotu před z_hi = 16 vůbec netestuje. Proto se škáluje efektivní práh
+16 (zaokrouhlení v jednotkách z_hi), nikoli samotné staré bajty.
+Nové blueprinty mají poslední modelové z_hi = 4 a 7. Jen pro typy MSL/OIL
+LL9 nově provede blueprint test i pod 16. Exploze zůstávají na původní
+cestě. Konečná viditelnost detailů rakety 8 se přepočítá na 2; sentinel
+31 se zachovává. Zejména hrany kontejneru sdílené s Thargonem zůstávají
+bajtově stejné, takže Thargon se tím nezmenšuje ani neztrácí hrany.
+Makra hlídají meze souřadnic a pětibitové viditelnosti pomocí ASSERT.
+
+Změna přidává 5 B LOCODE a 6 B HICODE; velikosti blueprintů se nemění.
+Nebylo třeba přesouvat ani odstraňovat jiný kód. Aktuální rezervy po
+striktních kontrolách R% < $4000 a F% < $CE00:
+
+| Konfigurace | Větev | R% | LOCODE přidatelné | F% | HICODE přidatelné |
+|---|---|---|---:|---|---:|
+| Běžná | main | $3F6A | 149 B | $CD4E | 177 B |
+| Běžná | flicker-free | $3FBA | 69 B | $CDB2 | 77 B |
+| Plná | main | $3FAC | 83 B | $CD9A | 101 B |
+| Plná | flicker-free | $3FFC | 3 B | $CDFE | 1 B |
+
+Plná konfigurace navíc zapíná renderspeedups, planetdatafix a bountyhunterfix.
+LOCODE a HICODE jsou samostatné oblasti; hodnoty se nesčítají.
+
+### Provedené buildy a ověření
+
+Každý z následujících příkazů prošel v obou pracovních kopiích. Použito
+`2-build-files/make.exe` a při každém volání navíc přesné parametry
+`BEEBASM=E:/Development/github/Elite-C64/beebasm/beebasm.exe` a
+`C1541=E:/Development/github/Elite-C64/vice/bin/c1541.exe`, Python 3.13.
+GMA buildy jsou šifrované, bez parametru encrypt=no.
+
+```text
+make variant=tape-pal encrypt=no match=no verify=no laserbeam=line font=zx dials=new sights=cross warpjunk=yes iffunit=yes randomspawns=yes whitecockpit=yes realmissiledamage=yes fpslimiter=yes inputfix=yes unbound=yes
+make variant=gma86-pal match=no verify=no laserbeam=line font=zx dials=new sights=cross warpjunk=yes iffunit=yes randomspawns=yes whitecockpit=yes realmissiledamage=yes fpslimiter=yes inputfix=yes unbound=yes
+make variant=tape-pal encrypt=no match=no verify=no laserbeam=line font=zx dials=new sights=cross warpjunk=yes iffunit=yes randomspawns=yes whitecockpit=yes realmissiledamage=yes fpslimiter=yes inputfix=yes unbound=yes renderspeedups=yes planetdatafix=yes bountyhunterfix=yes
+make variant=tape-ntsc encrypt=no match=no verify=no laserbeam=line font=zx dials=new sights=cross warpjunk=yes iffunit=yes randomspawns=yes whitecockpit=yes realmissiledamage=yes fpslimiter=yes inputfix=yes unbound=yes renderspeedups=yes planetdatafix=yes bountyhunterfix=yes
+make variant=gma86-pal match=no verify=no laserbeam=line font=zx dials=new sights=cross warpjunk=yes iffunit=yes randomspawns=yes whitecockpit=yes realmissiledamage=yes fpslimiter=yes inputfix=yes unbound=yes renderspeedups=yes planetdatafix=yes bountyhunterfix=yes
+make variant=gma85-ntsc match=no verify=no laserbeam=line font=zx dials=new sights=cross warpjunk=yes iffunit=yes randomspawns=yes whitecockpit=yes realmissiledamage=yes fpslimiter=yes inputfix=yes unbound=yes renderspeedups=yes planetdatafix=yes bountyhunterfix=yes
+make variant=tape-pal encrypt=no match=no verify=no laserbeam=line font=zx dials=new sights=cross warpjunk=yes iffunit=yes randomspawns=yes whitecockpit=yes realmissiledamage=yes fpslimiter=yes inputfix=yes unbound=no renderspeedups=yes planetdatafix=yes bountyhunterfix=yes
+```
+
+Běžné PAL TAP a GMA86 i plné PAL/NTSC TAP, GMA86 a GMA85 prošly.
+GMA86 ověřil skutečnou tabulku sektorů v binárce i na finálním D64;
+TAP prošel zpětným dekódováním ROM/COMLOD/LOCODE/HICODE.
+V každé ze šesti výsledných Unbound konfigurací a v obou větvích prošlo
+18 170 cílených scénářů nad skutečně sestaveným 6502 kódem:
+
+```text
+python 2-build-files/test-small-models.py --before 3-assembled-output/model-scale-check/before-full
+```
+
+Test pokrývá všech 33 typů, přechody model/bod a hranici vzdáleného
+odstranění, z_lo kolem detailového prahu, exploze, dosah nabírání/kolizí
+na každé ose, fuel scoops a směr nákladu. Proximity fuse vůči hráči i AI
+se ověřuje také proti předchozím binárkám; používá se skutečný VCSUB.
+Porovnání celého SHIPS.bin potvrzuje pouze zamýšlené změny rakety a
+kontejneru a bajtovou shodu všech ostatních dat včetně Thargonu.
+Bez archivovaného výchozího buildu lze test spustit bez --before.
+Vyžaduje py65 a unbound=yes s realmissiledamage=yes.
+
+Kontrolní plný PAL TAP s unbound=no byl sestaven před i po úpravě:
+všech 21 porovnaných herních/datových binárek je v každé větvi bajtově
+shodných (ELTA–ELTK, COMLOD/LOCODE/HICODE včetně unprot variant,
+SHIPS, WORDS, IANTOK a LODATA). Zdroj bloku SHPPT/Shpt je také doslova
+shodný s výchozím stavem. Interaktivní hraní ve VICE neproběhlo.
+
+Logy, přesné argumenty buildů, výpisy assembleru a výchozí/výsledné
+binárky jsou v ignorovaném `3-assembled-output/model-scale-check/`
+v každé pracovní kopii. Souhrn matice je v main v matrix-results.json.
+Aktivní výstup v obou kopiích je finální plný nešifrovaný PAL TAP.
+Distribuční PAL/NTSC TAP a D64 byly sestavené; CRT se zde nesestavoval.
+Generované sledované README soubory byly zachovány v původním znění.
+
+Změněny `elite-data.asm`, `elite-source.asm`, nový
+`2-build-files/test-small-models.py` a `PROJECT_NOTES.md` v obou větvích.
+Pracovní kopie byly před úpravou čisté; zůstávají jen tyto změny a
+ignorované build výstupy. Commit ani push nebyl proveden.
